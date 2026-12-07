@@ -8,6 +8,7 @@ export interface AuthUserDto {
   name: string;
   role: UserRole;
   permissions: UserPermissions;
+  mustChangePassword: boolean;
 }
 
 export function getAuthToken(): string | null {

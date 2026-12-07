@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { LoginPage } from './pages/LoginPage';
+import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage';
 import { HomePage } from './pages/HomePage';
 import { ChecklistPage } from './pages/ChecklistPage';
 import { TreatmentPage } from './pages/TreatmentPage';
@@ -24,6 +25,10 @@ function AppRoutes() {
 
   if (!user) {
     return <LoginPage />;
+  }
+
+  if (user.mustChangePassword) {
+    return <ForceChangePasswordPage />;
   }
 
   return (

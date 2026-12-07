@@ -16,6 +16,7 @@ export interface AuthUser {
   name: string;
   role: UserRole;
   permissions: UserPermissions;
+  mustChangePassword: boolean;
 }
 
 declare module 'fastify' {
@@ -39,6 +40,7 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
       name: user.name,
       role: user.role,
       permissions: resolvePermissions(user.role, user.permissions),
+      mustChangePassword: user.mustChangePassword,
     };
   } catch {
     return reply.code(401).send({ message: 'Não autenticado' });

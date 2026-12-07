@@ -23,6 +23,7 @@ interface UserRow {
   name: string;
   role: UserRole;
   permissions: UserPermissions;
+  mustChangePassword: boolean;
   active: boolean;
 }
 
@@ -39,6 +40,10 @@ export function UsersPage() {
   const [saving, setSaving] = useState(false);
   const [editingUser, setEditingUser] = useState<UserRow | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [resetUser, setResetUser] = useState<UserRow | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetMustChange, setResetMustChange] = useState(true);
+  const [savingReset, setSavingReset] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,6 +125,34 @@ export function UsersPage() {
       setError(err instanceof Error ? err.message : 'Erro ao atualizar permissões');
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handleResetPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!resetUser) return;
+    setError(null);
+    setSuccessMsg(null);
+    setSavingReset(true);
+    try {
+      await apiRequest(`/users/${resetUser.id}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({
+          password: resetPassword,
+          mustChangePassword: resetMustChange,
+        }),
+      });
+      setSuccessMsg(
+        `Senha de "${resetUser.name}" redefinida com sucesso.${resetMustChange ? ' Será exigida a troca no próximo login.' : ''}`,
+      );
+      setResetUser(null);
+      setResetPassword('');
+      setResetMustChange(true);
+      await loadUsers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao resetar senha');
+    } finally {
+      setSavingReset(false);
     }
   };
 
@@ -232,12 +265,25 @@ export function UsersPage() {
                   <td className="px-4 py-3">
                     <Badge tone="info">{ROLE_LABELS[u.role]}</Badge>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 space-x-1">
                     <Badge tone={u.active ? 'success' : 'neutral'}>
                       {u.active ? 'Ativo' : 'Inativo'}
                     </Badge>
+                    {u.mustChangePassword && <Badge tone="warning">Troca pendente</Badge>}
                   </td>
-                  <td className="px-4 py-3 text-right space-x-1">
+                  <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setResetUser(u);
+                        setResetPassword('');
+                        setResetMustChange(true);
+                      }}
+                    >
+                      Resetar Senha
+                    </Button>
                     <Button
                       type="button"
                       size="sm"
@@ -328,6 +374,42 @@ export function UsersPage() {
               </Button>
             </div>
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(resetUser)}
+        onClose={() => setResetUser(null)}
+        title={resetUser ? `Resetar Senha — ${resetUser.name}` : 'Resetar Senha'}
+      >
+        {resetUser && (
+          <form onSubmit={handleResetPassword} className="space-y-4">
+            <Input
+              label="Nova Senha Provisória (mínimo 6 caracteres)"
+              type="password"
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+              minLength={6}
+              required
+            />
+            <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={resetMustChange}
+                onChange={(e) => setResetMustChange(e.target.checked)}
+                className="h-4 w-4 rounded accent-sky-600"
+              />
+              Exigir troca de senha no próximo login
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setResetUser(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={savingReset}>
+                Confirmar Reset de Senha
+              </Button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>

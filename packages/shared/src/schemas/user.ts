@@ -42,5 +42,11 @@ export const updateUserSchema = z.object({
   active: z.boolean().optional(),
 });
 
+export const resetUserPasswordSchema = z.object({
+  password: z.string().min(6, 'A senha provisória deve ter ao menos 6 caracteres').max(100),
+  mustChangePassword: z.boolean().default(true),
+});
+
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+export type ResetUserPasswordInput = z.infer<typeof resetUserPasswordSchema>;
