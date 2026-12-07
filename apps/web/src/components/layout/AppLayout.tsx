@@ -75,7 +75,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               <div className="hidden sm:block text-right leading-tight">
                 <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">{user.name}</p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {ROLE_LABELS[user.role]}
+                  {user.profileName ?? ROLE_LABELS[user.role]}
                 </p>
               </div>
             )}

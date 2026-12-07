@@ -31,12 +31,23 @@ const bytea = customType<{ data: Buffer; notNull: false; default: false }>({
 export const userRoleEnum = pgEnum('user_role', ['MASTER', 'EDITOR', 'OPERATOR', 'VIEWER']);
 export const treatmentStatusEnum = pgEnum('treatment_status', ['EM_ANDAMENTO', 'CONCLUIDO']);
 
+export const profiles = pgTable('profiles', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: varchar('name', { length: 100 }).notNull().unique(),
+  description: varchar('description', { length: 255 }),
+  permissions: jsonb('permissions').$type<UserPermissions>().notNull(),
+  isMaster: boolean('is_master').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
   username: varchar('username', { length: 60 }).notNull().unique(),
   name: varchar('name', { length: 150 }).notNull(),
   passwordHash: text('password_hash').notNull(),
   role: userRoleEnum('role').notNull().default('OPERATOR'),
+  profileId: uuid('profile_id').references(() => profiles.id),
   permissions: jsonb('permissions').$type<Partial<UserPermissions> | null>(),
   mustChangePassword: boolean('must_change_password').notNull().default(false),
   active: boolean('active').notNull().default(true),

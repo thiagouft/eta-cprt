@@ -7,6 +7,8 @@ export interface AuthUserDto {
   username: string;
   name: string;
   role: UserRole;
+  profileId?: string | null;
+  profileName?: string;
   permissions: UserPermissions;
   mustChangePassword: boolean;
 }

@@ -3,6 +3,7 @@ export * from './constants/pop.js';
 export * from './constants/permissions.js';
 export * from './schemas/auth.js';
 export * from './schemas/user.js';
+export * from './schemas/profile.js';
 export * from './schemas/employee.js';
 export * from './schemas/checklist.js';
 export * from './schemas/treatment.js';

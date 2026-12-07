@@ -11,7 +11,8 @@ export const permissionsOverrideSchema = z
     manageEmployees: z.boolean().optional(),
     manageUsers: z.boolean().optional(),
   })
-  .optional();
+  .optional()
+  .nullable();
 
 export const createUserSchema = z.object({
   username: z
@@ -22,7 +23,8 @@ export const createUserSchema = z.object({
     .regex(/^[a-zA-Z0-9._-]+$/, 'Use apenas letras, números, ponto, traço ou sublinhado'),
   name: z.string().trim().min(2, 'Nome é obrigatório').max(150),
   password: z.string().min(6, 'Senha deve ter ao menos 6 caracteres').max(100),
-  role: z.enum(USER_ROLES),
+  role: z.enum(USER_ROLES).default('OPERATOR'),
+  profileId: z.string().uuid('Selecione um perfil válido').optional().nullable(),
   permissions: permissionsOverrideSchema,
   active: z.boolean().default(true),
 });
@@ -38,6 +40,7 @@ export const updateUserSchema = z.object({
   name: z.string().trim().min(2).max(150).optional(),
   password: z.string().min(6).max(100).optional(),
   role: z.enum(USER_ROLES).optional(),
+  profileId: z.string().uuid().optional().nullable(),
   permissions: permissionsOverrideSchema,
   active: z.boolean().optional(),
 });

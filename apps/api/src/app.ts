@@ -5,6 +5,7 @@ import multipart from '@fastify/multipart';
 import { env } from './config/env.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { usersRoutes } from './routes/users.routes.js';
+import { profilesRoutes } from './routes/profiles.routes.js';
 import { employeesRoutes } from './routes/employees.routes.js';
 import { mediaRoutes } from './routes/media.routes.js';
 import { ocrRoutes } from './routes/ocr.routes.js';
@@ -37,6 +38,7 @@ export function buildApp() {
 
   app.register(authRoutes, { prefix: '/api' });
   app.register(usersRoutes, { prefix: '/api' });
+  app.register(profilesRoutes, { prefix: '/api' });
   app.register(employeesRoutes, { prefix: '/api' });
   app.register(mediaRoutes, { prefix: '/api' });
   app.register(ocrRoutes, { prefix: '/api' });

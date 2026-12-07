@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { changePasswordSchema, loginSchema, resolvePermissions } from '@controle-eta/shared';
+import { changePasswordSchema, loginSchema, type UserRole } from '@controle-eta/shared';
 import { db } from '../db/index.js';
-import { users } from '../db/schema.js';
+import { profiles, users } from '../db/schema.js';
 import { hashPassword, verifyPassword } from '../services/password.js';
 import { authenticate } from '../plugins/auth.js';
 import { recordAuditLog } from '../services/audit.service.js';
+import { computeEffectivePermissions, ensureDefaultProfiles } from '../services/profile.service.js';
 
 export async function authRoutes(app: FastifyInstance) {
   app.post('/auth/login', async (request, reply) => {
@@ -14,23 +15,27 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.code(400).send({ message: 'Dados inválidos', errors: parsed.error.flatten() });
     }
 
+    await ensureDefaultProfiles(db);
     const { login, password } = parsed.data;
-    const [user] = await db
-      .select()
+    const [row] = await db
+      .select({ user: users, profile: profiles })
       .from(users)
+      .leftJoin(profiles, eq(users.profileId, profiles.id))
       .where(eq(users.username, login))
       .limit(1);
 
-    if (!user || !user.active) {
+    if (!row || !row.user.active) {
       return reply.code(401).send({ message: 'Usuário ou senha inválidos' });
     }
 
+    const { user, profile } = row;
     const ok = await verifyPassword(password, user.passwordHash);
     if (!ok) {
       return reply.code(401).send({ message: 'Usuário ou senha inválidos' });
     }
 
-    const token = app.jwt.sign({ sub: user.id, role: user.role }, { expiresIn: '12h' });
+    const effectiveRole: UserRole = profile?.isMaster ? 'MASTER' : user.role;
+    const token = app.jwt.sign({ sub: user.id, role: effectiveRole }, { expiresIn: '12h' });
 
     return reply.send({
       token,
@@ -38,8 +43,14 @@ export async function authRoutes(app: FastifyInstance) {
         id: user.id,
         username: user.username,
         name: user.name,
-        role: user.role,
-        permissions: resolvePermissions(user.role, user.permissions),
+        role: effectiveRole,
+        profileId: user.profileId,
+        profileName: profile?.name ?? user.role,
+        permissions: computeEffectivePermissions({
+          role: user.role,
+          userOverrides: user.permissions,
+          profile,
+        }),
         mustChangePassword: user.mustChangePassword,
       },
     });
