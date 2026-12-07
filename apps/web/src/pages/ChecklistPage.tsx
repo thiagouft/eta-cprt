@@ -7,6 +7,7 @@ import {
 } from '@controle-eta/shared';
 import { useAuth } from '../contexts/AuthContext';
 import { apiRequest } from '../services/api';
+import { formatDateTimePtBr } from '../utils/date';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -95,7 +96,7 @@ export function ChecklistPage() {
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Operador Responsável: <strong>{user?.name}</strong> • Data/Hora:{' '}
-            <strong>{new Date().toLocaleString('pt-BR')}</strong>
+            <strong>{formatDateTimePtBr(new Date())}</strong>
           </p>
         </div>
       </div>
@@ -213,7 +214,7 @@ export function ChecklistPage() {
         open={success}
         onClose={() => navigate('/')}
         heading="Check-list Diário salvo com sucesso!"
-        description={`Registrado por ${user?.name ?? 'Operador'} em ${new Date().toLocaleString('pt-BR')}.`}
+        description={`Registrado por ${user?.name ?? 'Operador'} em ${formatDateTimePtBr(new Date())}.`}
         autoRedirectMs={2000}
         primaryAction={{ label: 'Voltar ao Início', onClick: () => navigate('/') }}
       />

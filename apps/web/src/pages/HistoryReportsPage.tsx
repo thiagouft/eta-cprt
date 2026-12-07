@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Eye, FileSpreadsheet, FileText, Trash2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { apiDownload, apiRequest } from '../services/api';
+import { formatDateTimePtBr } from '../utils/date';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -153,7 +154,7 @@ export function HistoryReportsPage() {
     dateIso: string,
     extra?: string,
   ) => {
-    const label = `${new Date(dateIso).toLocaleString('pt-BR')}${extra ? ` (${extra})` : ''}`;
+    const label = `${formatDateTimePtBr(dateIso)}${extra ? ` (${extra})` : ''}`;
     return (
       <>
         {user?.permissions.exportReports && (
@@ -293,7 +294,7 @@ export function HistoryReportsPage() {
                 ) : (
                   checklists.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                      <td className="px-4 py-3">{new Date(row.recordedAt).toLocaleString('pt-BR')}</td>
+                      <td className="px-4 py-3">{formatDateTimePtBr(row.recordedAt)}</td>
                       <td className="px-4 py-3 font-medium">{row.operatorName}</td>
                       <td className="px-4 py-3">
                         <Badge tone={row.hasNonConformity ? 'warning' : 'success'}>
@@ -347,7 +348,7 @@ export function HistoryReportsPage() {
                   treatments.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
                       <td className="px-4 py-3 whitespace-nowrap">
-                        {new Date(row.startedAt).toLocaleString('pt-BR')}
+                        {formatDateTimePtBr(row.startedAt)}
                       </td>
                       <td className="px-4 py-3 font-medium">{row.operatorName}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -409,7 +410,7 @@ export function HistoryReportsPage() {
                 ) : (
                   waterTrucks.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                      <td className="px-4 py-3">{new Date(row.suppliedAt).toLocaleString('pt-BR')}</td>
+                      <td className="px-4 py-3">{formatDateTimePtBr(row.suppliedAt)}</td>
                       <td className="px-4 py-3 font-mono font-bold">{row.plate}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {Math.trunc(Number(row.estimatedVolume)).toLocaleString('pt-BR')} l
@@ -455,7 +456,7 @@ export function HistoryReportsPage() {
           <div className="space-y-3 text-sm">
             <p className="text-slate-500">
               <strong>Operador:</strong> {selectedChecklist.operatorName} •{' '}
-              <strong>Data:</strong> {new Date(selectedChecklist.recordedAt).toLocaleString('pt-BR')}
+              <strong>Data:</strong> {formatDateTimePtBr(selectedChecklist.recordedAt)}
             </p>
             <div className="space-y-2">
               {selectedChecklist.items.map((item) => (

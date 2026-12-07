@@ -6,6 +6,7 @@ import {
   type PopStepDef,
 } from '@controle-eta/shared';
 import { apiRequest } from '../services/api';
+import { formatDateTimePtBr } from '../utils/date';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -244,7 +245,7 @@ export function TreatmentPage() {
             <div>
               <p className="text-xs text-slate-500">Horário de Início</p>
               <p className="font-semibold">
-                {new Date(activeTreatment.startedAt).toLocaleString('pt-BR')}
+                {formatDateTimePtBr(activeTreatment.startedAt)}
               </p>
             </div>
             <div>
