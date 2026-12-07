@@ -5,6 +5,7 @@ import {
   PERMISSION_LABELS,
   ROLE_LABELS,
   USER_ROLES,
+  createUserSchema,
   type PermissionKey,
   type UserPermissions,
   type UserRole,
@@ -68,18 +69,25 @@ export function UsersPage() {
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+
+    const parsed = createUserSchema.safeParse({
+      username,
+      name,
+      password,
+      role,
+      permissions,
+      active: true,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Verifique os dados informados.');
+      return;
+    }
+
     setSaving(true);
     try {
       await apiRequest('/users', {
         method: 'POST',
-        body: JSON.stringify({
-          username,
-          name,
-          password,
-          role,
-          permissions,
-          active: true,
-        }),
+        body: JSON.stringify(parsed.data),
       });
       setSuccessMsg(`Usuário "${name}" (${username}) criado com sucesso!`);
       setUsername('');
@@ -192,6 +200,8 @@ export function UsersPage() {
             <Input
               label="Senha Inicial"
               type="password"
+              placeholder="Mínimo 6 caracteres"
+              minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

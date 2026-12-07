@@ -31,7 +31,10 @@ export async function usersRoutes(app: FastifyInstance) {
   app.post('/users', { preHandler: [requirePermission('manageUsers')] }, async (request, reply) => {
     const parsed = createUserSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.code(400).send({ message: 'Dados inválidos', errors: parsed.error.flatten() });
+      return reply.code(400).send({
+        message: parsed.error.issues[0]?.message ?? 'Dados inválidos',
+        errors: parsed.error.flatten(),
+      });
     }
 
     const data = parsed.data;
@@ -83,7 +86,10 @@ export async function usersRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const parsed = updateUserSchema.safeParse(request.body);
       if (!parsed.success) {
-        return reply.code(400).send({ message: 'Dados inválidos', errors: parsed.error.flatten() });
+        return reply.code(400).send({
+          message: parsed.error.issues[0]?.message ?? 'Dados inválidos',
+          errors: parsed.error.flatten(),
+        });
       }
 
       const data = parsed.data;
