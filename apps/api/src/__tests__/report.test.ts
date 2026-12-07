@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import {
+  generateChecklistsExcel,
+  generateChecklistsPdf,
+  generateTreatmentsExcel,
+  generateTreatmentsPdf,
+  generateWaterTrucksExcel,
+  generateWaterTrucksPdf,
+} from '../services/report.service.js';
+
+describe('report generators (Excel & PDF)', () => {
+  it('generates valid Excel and PDF buffers for checklists', async () => {
+    const sample = [
+      {
+        id: '1',
+        recordedAt: new Date(),
+        operatorName: 'João Operador',
+        hasNonConformity: false,
+        items: [
+          {
+            section: 1,
+            itemCode: '1.1',
+            questionText: '1. Os equipamentos apresentam algum mau funcionamento?',
+            answer: false,
+            isNonConformity: false,
+            equipmentName: null,
+            defectDescription: null,
+            observation: null,
+          },
+        ],
+      },
+    ];
+
+    const xlsx = await generateChecklistsExcel(sample);
+    const pdf = await generateChecklistsPdf(sample);
+    expect(xlsx.length).toBeGreaterThan(500);
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+  });
+
+  it('generates valid Excel and PDF buffers for treatments and water trucks', async () => {
+    const treatments = [
+      {
+        id: '1',
+        operatorName: 'Maria ETA',
+        status: 'CONCLUIDO',
+        startedAt: new Date(),
+        finishedAt: new Date(),
+        initialReading: '1000',
+        finalReading: '1050',
+        consumption: '50',
+        observation: 'Normal',
+      },
+    ];
+    const trucks = [
+      {
+        id: '1',
+        suppliedAt: new Date(),
+        operatorName: 'Maria ETA',
+        plate: 'ABC1D23',
+        estimatedVolume: '10',
+        tankVolume: '12',
+        driverName: 'Carlos Motorista',
+        driverChapa: '00400100001',
+        observation: null,
+      },
+    ];
+
+    expect((await generateTreatmentsExcel(treatments)).length).toBeGreaterThan(500);
+    expect((await generateTreatmentsPdf(treatments)).subarray(0, 4).toString()).toBe('%PDF');
+    expect((await generateWaterTrucksExcel(trucks)).length).toBeGreaterThan(500);
+    expect((await generateWaterTrucksPdf(trucks)).subarray(0, 4).toString()).toBe('%PDF');
+  });
+});

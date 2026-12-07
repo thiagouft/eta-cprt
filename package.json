@@ -1,0 +1,18 @@
+{
+  "name": "controle-eta",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=@controle-eta/api run dev",
+    "dev:web": "npm --workspace=@controle-eta/web run dev",
+    "build": "npm --workspace=@controle-eta/shared run build && npm --workspace=@controle-eta/api run build && npm --workspace=@controle-eta/web run build",
+    "test": "npm --workspace=@controle-eta/shared run test && npm --workspace=@controle-eta/api run test && npm --workspace=@controle-eta/web run test",
+    "db:setup": "npm --workspace=@controle-eta/api run db:setup",
+    "db:push": "npm --workspace=@controle-eta/api run db:push",
+    "db:seed": "npm --workspace=@controle-eta/api run db:seed"
+  }
+}
