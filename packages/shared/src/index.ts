@@ -8,3 +8,4 @@ export * from './schemas/employee.js';
 export * from './schemas/checklist.js';
 export * from './schemas/treatment.js';
 export * from './schemas/water-truck.js';
+export * from './schemas/chlorine.js';

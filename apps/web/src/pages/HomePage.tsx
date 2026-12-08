@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardCheck, Droplets, Truck } from 'lucide-react';
+import { ClipboardCheck, Droplets, FlaskConical, Truck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { apiRequest } from '../services/api';
 import { Badge } from '../components/ui/Badge';
@@ -45,6 +45,15 @@ export function HomePage() {
         'bg-indigo-50 border-indigo-200/80 hover:border-indigo-400 dark:bg-indigo-950/30 dark:border-indigo-900/60 dark:hover:border-indigo-700',
       iconBg: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/70 dark:text-indigo-300',
     },
+    {
+      to: '/cloro',
+      title: 'CLORO RESIDUAL LIVRE – CONTROLE DIÁRIO',
+      description: 'Registro diário com foto da análise e resultado em mg/L.',
+      icon: FlaskConical,
+      accent:
+        'bg-emerald-50 border-emerald-200/80 hover:border-emerald-400 dark:bg-emerald-950/30 dark:border-emerald-900/60 dark:hover:border-emerald-700',
+      iconBg: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/70 dark:text-emerald-300',
+    },
   ];
 
   return (
@@ -59,7 +68,7 @@ export function HomePage() {
       </div>
 
       {user?.permissions.operate && (
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {controlCards.map((card) => {
             const Icon = card.icon;
             return (

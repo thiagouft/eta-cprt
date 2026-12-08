@@ -8,6 +8,7 @@ import { HomePage } from './pages/HomePage';
 import { ChecklistPage } from './pages/ChecklistPage';
 import { TreatmentPage } from './pages/TreatmentPage';
 import { WaterTruckPage } from './pages/WaterTruckPage';
+import { ChlorinePage } from './pages/ChlorinePage';
 import { HistoryReportsPage } from './pages/HistoryReportsPage';
 import { EmployeesPage } from './pages/EmployeesPage';
 import { UsersPage } from './pages/UsersPage';
@@ -40,6 +41,7 @@ function AppRoutes() {
             <Route path="/checklist" element={<ChecklistPage />} />
             <Route path="/tratamento" element={<TreatmentPage />} />
             <Route path="/abastecimento" element={<WaterTruckPage />} />
+            <Route path="/cloro" element={<ChlorinePage />} />
           </>
         )}
         {user.permissions.viewHistory && (

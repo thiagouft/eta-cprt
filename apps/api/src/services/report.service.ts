@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { CHECKLIST_QUESTIONS } from '@controle-eta/shared';
 
 const NAVY = '1B365D';
 const HEADER_BG = 'DCE6F1';
@@ -46,6 +47,8 @@ export interface TreatmentReportRow {
   finalReading: string | null;
   consumption: string | null;
   observation: string | null;
+  initialPhotoBuffer?: Buffer | null;
+  finalPhotoBuffer?: Buffer | null;
 }
 
 export interface WaterTruckReportRow {
@@ -58,7 +61,18 @@ export interface WaterTruckReportRow {
   driverName: string;
   driverChapa: string;
   observation: string | null;
+  truckPhotoBuffer?: Buffer | null;
   signatureBuffer?: Buffer | null;
+}
+
+export interface ChlorineReportRow {
+  id: string;
+  recordedAt: Date;
+  operatorName: string;
+  analysis: string;
+  result: string;
+  unit: string;
+  photoBuffer?: Buffer | null;
 }
 
 const THIN_BORDER: Partial<ExcelJS.Borders> = {
@@ -348,9 +362,12 @@ export async function generateWaterTrucksExcel(rows: WaterTruckReportRow[]): Pro
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-function buildPdfBuffer(render: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
+function buildPdfBuffer(
+  render: (doc: PDFKit.PDFDocument) => void,
+  layout: 'portrait' | 'landscape' = 'portrait',
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ margin: 36, size: 'A4' });
+    const doc = new PDFDocument({ margin: 36, size: 'A4', layout });
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -423,6 +440,99 @@ function drawPdfTableRow(
   }
 
   doc.y = startY + rowHeight;
+}
+
+interface PdfPhotoAttachment {
+  title: string;
+  operatorName: string;
+  timestamp: Date | string;
+  buffer: Buffer;
+}
+
+function drawPdfPhotoAnnex(doc: PDFKit.PDFDocument, attachments: PdfPhotoAttachment[]) {
+  if (attachments.length === 0) return;
+
+  const left = doc.page.margins.left;
+  const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+  const gap = 10;
+  const colWidth = (contentWidth - gap) / 2;
+  const headerHeight = 32;
+  const imageBoxHeight = 145;
+  const totalCardHeight = headerHeight + imageBoxHeight;
+  const bannerHeight = 22;
+
+  doc.y += 14;
+  if (doc.y + bannerHeight + totalCardHeight + 10 > doc.page.height - doc.page.margins.bottom) {
+    doc.addPage();
+  }
+
+  // Compact section banner right below the measurements table
+  const bannerY = doc.y;
+  doc.rect(left, bannerY, contentWidth, bannerHeight).fill(`#${NAVY}`);
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(9.5)
+    .fillColor('#FFFFFF')
+    .text('ANEXO FOTOGRÁFICO — EVIDÊNCIAS DO REGISTRO', left + 10, bannerY + 6, {
+      width: contentWidth - 20,
+    });
+  doc.y = bannerY + bannerHeight + 10;
+
+  for (let i = 0; i < attachments.length; i += 2) {
+    if (doc.y + totalCardHeight > doc.page.height - doc.page.margins.bottom) {
+      doc.addPage();
+    }
+
+    const rowY = doc.y;
+    const pair = [attachments[i], attachments[i + 1]].filter(Boolean);
+
+    pair.forEach((att, colIdx) => {
+      const cardX = left + colIdx * (colWidth + gap);
+
+      doc
+        .rect(cardX, rowY, colWidth, headerHeight)
+        .fillAndStroke(`#${HEADER_BG}`, `#${BORDER_COLOR}`);
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(8.5)
+        .fillColor(`#${NAVY}`)
+        .text(att.title, cardX + 8, rowY + 5, { width: colWidth - 16, ellipsis: true });
+      doc
+        .font('Helvetica')
+        .fontSize(7.5)
+        .fillColor('#334155')
+        .text(
+          `Por: ${att.operatorName}  •  ${formatDateTimePtBr(att.timestamp)}`,
+          cardX + 8,
+          rowY + 18,
+          { width: colWidth - 16, ellipsis: true },
+        );
+
+      const imgBoxY = rowY + headerHeight;
+      doc
+        .rect(cardX, imgBoxY, colWidth, imageBoxHeight)
+        .fillAndStroke('#FFFFFF', `#${BORDER_COLOR}`);
+
+      try {
+        doc.image(att.buffer, cardX + 8, imgBoxY + 8, {
+          fit: [colWidth - 16, imageBoxHeight - 16],
+          align: 'center',
+          valign: 'center',
+        });
+      } catch {
+        doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor('#64748B')
+          .text('[Formato de imagem não suportado]', cardX + 8, imgBoxY + 64, {
+            width: colWidth - 16,
+            align: 'center',
+          });
+      }
+    });
+
+    doc.y = rowY + totalCardHeight + 10;
+  }
 }
 
 export function generateChecklistsPdf(rows: ChecklistReportRow[]): Promise<Buffer> {
@@ -499,7 +609,10 @@ export function generateChecklistsPdf(rows: ChecklistReportRow[]): Promise<Buffe
   });
 }
 
-export function generateTreatmentsPdf(rows: TreatmentReportRow[]): Promise<Buffer> {
+export function generateTreatmentsPdf(
+  rows: TreatmentReportRow[],
+  opts: { includePhotos?: boolean } = { includePhotos: true },
+): Promise<Buffer> {
   return buildPdfBuffer((doc) => {
     const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
     drawPdfHeader(
@@ -566,8 +679,36 @@ export function generateTreatmentsPdf(rows: TreatmentReportRow[]): Promise<Buffe
       .font('Helvetica-Bold')
       .fontSize(10.5)
       .fillColor(`#${NAVY}`)
-      .text(`Consumo Total no Período: ${Math.trunc(totalConsumption)} m³`, { align: 'right' });
-  });
+      .text(
+        `Consumo Total no Período: ${Math.trunc(totalConsumption)} m³`,
+        doc.page.margins.left,
+        doc.y,
+        { width: contentWidth, align: 'right' },
+      );
+
+  const attachments: PdfPhotoAttachment[] = [];
+  if (opts?.includePhotos !== false) {
+    for (const row of rows) {
+      if (row.initialPhotoBuffer) {
+        attachments.push({
+          title: `Hidrômetro — Medição Inicial (${Math.trunc(Number(row.initialReading))} m³)`,
+          operatorName: row.operatorName,
+          timestamp: row.startedAt,
+          buffer: row.initialPhotoBuffer,
+        });
+      }
+      if (row.finalPhotoBuffer && row.finalReading) {
+        attachments.push({
+          title: `Hidrômetro — Medição Final (${Math.trunc(Number(row.finalReading))} m³)`,
+          operatorName: row.operatorName,
+          timestamp: row.finishedAt ?? row.startedAt,
+          buffer: row.finalPhotoBuffer,
+        });
+      }
+    }
+  }
+  drawPdfPhotoAnnex(doc, attachments);
+});
 }
 
 export function generateWaterTrucksPdf(rows: WaterTruckReportRow[]): Promise<Buffer> {
@@ -646,7 +787,310 @@ export function generateWaterTrucksPdf(rows: WaterTruckReportRow[]): Promise<Buf
       .fillColor(`#${NAVY}`)
       .text(
         `Totais — Volume Estimado: ${Math.trunc(totalEstimated).toLocaleString('pt-BR')} l | Volume do Tanque: ${Math.trunc(totalTank).toLocaleString('pt-BR')} l`,
-        { align: 'right' },
+        doc.page.margins.left,
+        doc.y,
+        { width: contentWidth, align: 'right' },
       );
+
+    const attachments: PdfPhotoAttachment[] = [];
+    for (const row of rows) {
+      if (row.truckPhotoBuffer) {
+        attachments.push({
+          title: `Foto Frontal do Caminhão — Placa ${row.plate}`,
+          operatorName: row.operatorName,
+          timestamp: row.suppliedAt,
+          buffer: row.truckPhotoBuffer,
+        });
+      }
+    }
+    drawPdfPhotoAnnex(doc, attachments);
   });
+}
+
+export async function generateChlorineExcel(rows: ChlorineReportRow[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const cols = [
+    { header: 'DATA / HORA', key: 'recordedAt', width: 22 },
+    { header: 'OPERADOR', key: 'operatorName', width: 28 },
+    { header: 'ANÁLISE', key: 'analysis', width: 28 },
+    { header: 'RESULTADO', key: 'result', width: 16 },
+    { header: 'UNIDADE', key: 'unit', width: 14 },
+  ];
+
+  const ws = setupStyledSheet(
+    wb,
+    'Cloro Residual Livre',
+    'CONTROLE DIÁRIO DE CLORO RESIDUAL LIVRE – ETA (CPRT)',
+    cols,
+  );
+
+  rows.forEach((row, idx) => {
+    const formattedResult = Number(row.result).toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const dataRow = ws.addRow([
+      formatDateTimePtBr(row.recordedAt),
+      row.operatorName,
+      row.analysis,
+      formattedResult,
+      row.unit,
+    ]);
+    styleDataRow(dataRow, idx % 2 === 1, [1, 4, 5]);
+  });
+
+  autoFitSheet(ws);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export function generateChlorinePdf(
+  rows: ChlorineReportRow[],
+  opts: { includePhotos?: boolean } = { includePhotos: true },
+): Promise<Buffer> {
+  return buildPdfBuffer((doc) => {
+    const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+    drawPdfHeader(
+      doc,
+      'CONTROLE DIÁRIO DE CLORO RESIDUAL LIVRE – ETA',
+      'Consórcio Ponte Rio Tocantins (CPRT)',
+    );
+
+    if (rows.length === 0) {
+      doc.fontSize(11).text('Nenhum registro encontrado.');
+      return;
+    }
+
+    drawPdfTableRow(
+      doc,
+      [
+        { text: 'DATA / HORA', width: 105, align: 'center' },
+        { text: 'OPERADOR', width: 150 },
+        { text: 'ANÁLISE', width: contentWidth - 385 },
+        { text: 'RESULTADO', width: 70, align: 'center' },
+        { text: 'UNIDADE', width: 60, align: 'center' },
+      ],
+      { isHeader: true },
+    );
+
+    rows.forEach((row, i) => {
+      const formattedResult = Number(row.result).toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      drawPdfTableRow(
+        doc,
+        [
+          { text: formatDateTimePtBr(row.recordedAt), width: 105, align: 'center' },
+          { text: row.operatorName, width: 150 },
+          { text: row.analysis, width: contentWidth - 385 },
+          { text: formattedResult, width: 70, align: 'center' },
+          { text: row.unit, width: 60, align: 'center' },
+        ],
+        { isZebra: i % 2 === 1 },
+      );
+    });
+
+    const attachments: PdfPhotoAttachment[] = [];
+    if (opts.includePhotos !== false) {
+      for (const row of rows) {
+        if (row.photoBuffer) {
+          const formattedResult = Number(row.result).toLocaleString('pt-BR', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          });
+          attachments.push({
+            title: `Foto da Análise — ${row.analysis} (${formattedResult} ${row.unit})`,
+            operatorName: row.operatorName,
+            timestamp: row.recordedAt,
+            buffer: row.photoBuffer,
+          });
+        }
+      }
+    }
+    drawPdfPhotoAnnex(doc, attachments);
+  });
+}
+
+export async function generateChecklistsPeriodExcel(rows: ChecklistReportRow[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ordered = [...rows].sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
+
+  const cols = [
+    { header: 'ITEM', key: 'item', width: 10 },
+    { header: 'ITEM DE INSPEÇÃO / VERIFICAÇÃO', key: 'question', width: 54 },
+    ...ordered.map((r, i) => ({
+      header: formatDateTimePtBr(r.recordedAt),
+      key: `col_${i}`,
+      width: 22,
+    })),
+  ];
+
+  const ws = setupStyledSheet(
+    wb,
+    'Histórico Check-list ETA',
+    'HISTÓRICO DE CHECK-LIST DIÁRIO – ESTAÇÃO DE TRATAMENTO DE ÁGUA (CPRT)',
+    cols,
+  );
+
+  // Operator row
+  const opRow = ws.addRow(['-', 'OPERADOR RESPONSÁVEL', ...ordered.map((r) => r.operatorName)]);
+  styleDataRow(opRow, true, [1, ...ordered.map((_, i) => i + 3)]);
+  opRow.eachCell((cell) => {
+    cell.font = { bold: true, size: 10, color: { argb: NAVY }, name: 'Calibri' };
+  });
+
+  // Matrix rows: each of the 17 questions
+  CHECKLIST_QUESTIONS.forEach((q, idx) => {
+    const cells: string[] = [q.code, q.question];
+    const nonConfCols: number[] = [];
+
+    ordered.forEach((entry, colIdx) => {
+      const item = entry.items.find((it) => it.itemCode === q.code);
+      if (!item) {
+        cells.push('-');
+        return;
+      }
+      const base = item.answer ? 'SIM' : 'NÃO';
+      if (item.isNonConformity) {
+        nonConfCols.push(colIdx + 3);
+        const details = [
+          item.equipmentName ? `Equip: ${item.equipmentName}` : null,
+          item.defectDescription ? `Defeito: ${item.defectDescription}` : null,
+          item.observation ? item.observation : null,
+        ]
+          .filter(Boolean)
+          .join(' | ');
+        cells.push(details ? `${base}\n(${details})` : base);
+      } else {
+        cells.push(base);
+      }
+    });
+
+    const dataRow = ws.addRow(cells);
+    styleDataRow(dataRow, idx % 2 === 1, [1, ...ordered.map((_, i) => i + 3)]);
+    for (const colNum of nonConfCols) {
+      dataRow.getCell(colNum).fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FEF3C7' },
+      };
+    }
+  });
+
+  autoFitSheet(ws);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export function generateChecklistsPeriodPdf(rows: ChecklistReportRow[]): Promise<Buffer> {
+  return buildPdfBuffer((doc) => {
+    const ordered = [...rows].sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
+    const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+
+    if (ordered.length === 0) {
+      drawPdfHeader(
+        doc,
+        'HISTÓRICO DE CHECK-LIST DIÁRIO – ETA',
+        'Consórcio Ponte Rio Tocantins (CPRT)',
+      );
+      doc.fontSize(11).text('Nenhum registro encontrado para o período selecionado.');
+      return;
+    }
+
+    const chunkSize = 5;
+    for (let start = 0; start < ordered.length; start += chunkSize) {
+      if (start > 0) doc.addPage();
+      const chunk = ordered.slice(start, start + chunkSize);
+
+      drawPdfHeader(
+        doc,
+        'HISTÓRICO DE CHECK-LIST DIÁRIO – ETA',
+        'Consórcio Ponte Rio Tocantins (CPRT)',
+      );
+
+      const itemColW = 40;
+      const dateColW = 82;
+      const questionColW = contentWidth - itemColW - chunk.length * dateColW;
+
+      drawPdfTableRow(
+        doc,
+        [
+          { text: 'ITEM', width: itemColW, align: 'center' },
+          { text: 'ITEM DE INSPEÇÃO / VERIFICAÇÃO', width: questionColW },
+          ...chunk.map((r) => ({
+            text: formatDateTimePtBr(r.recordedAt),
+            width: dateColW,
+            align: 'center' as const,
+          })),
+        ],
+        { isHeader: true },
+      );
+
+      drawPdfTableRow(
+        doc,
+        [
+          { text: '-', width: itemColW, align: 'center' },
+          { text: 'OPERADOR RESPONSÁVEL', width: questionColW },
+          ...chunk.map((r) => ({
+            text: r.operatorName,
+            width: dateColW,
+            align: 'center' as const,
+          })),
+        ],
+        { isZebra: true },
+      );
+
+      CHECKLIST_QUESTIONS.forEach((q, i) => {
+        const hasAnyWarn = chunk.some((entry) => {
+          const it = entry.items.find((x) => x.itemCode === q.code);
+          return Boolean(it?.isNonConformity);
+        });
+
+        drawPdfTableRow(
+          doc,
+          [
+            { text: q.code, width: itemColW, align: 'center' },
+            { text: q.question, width: questionColW },
+            ...chunk.map((entry) => {
+              const it = entry.items.find((x) => x.itemCode === q.code);
+              if (!it) return { text: '-', width: dateColW, align: 'center' as const };
+              const ans = it.answer ? 'SIM' : 'NÃO';
+              return {
+                text: it.isNonConformity ? `${ans} (!)` : ans,
+                width: dateColW,
+                align: 'center' as const,
+              };
+            }),
+          ],
+          { isZebra: i % 2 === 1, isWarning: hasAnyWarn },
+        );
+      });
+
+      // List non-conformity details below the matrix for this chunk
+      const notes: string[] = [];
+      for (const entry of chunk) {
+        for (const it of entry.items) {
+          if (it.isNonConformity) {
+            const parts = [
+              it.equipmentName ? `Equip.: ${it.equipmentName}` : null,
+              it.defectDescription ? `Defeito: ${it.defectDescription}` : null,
+              it.observation,
+            ].filter(Boolean);
+            notes.push(
+              `[${formatDateTimePtBr(entry.recordedAt)} • Item ${it.itemCode}] ${parts.join(' | ')}`,
+            );
+          }
+        }
+      }
+      if (notes.length > 0) {
+        doc.moveDown(0.6);
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(9)
+          .fillColor(`#${NAVY}`)
+          .text('Observações de Não Conformidades:', doc.page.margins.left, doc.y);
+        doc.font('Helvetica').fontSize(8.5).fillColor('#334155');
+        notes.forEach((n) => doc.text(`• ${n}`, doc.page.margins.left, doc.y + 2, { width: contentWidth }));
+      }
+    }
+  }, 'landscape');
 }

@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   generateChecklistsExcel,
   generateChecklistsPdf,
+  generateChecklistsPeriodExcel,
+  generateChecklistsPeriodPdf,
+  generateChlorineExcel,
+  generateChlorinePdf,
   generateTreatmentsExcel,
   generateTreatmentsPdf,
   generateWaterTrucksExcel,
@@ -33,8 +37,12 @@ describe('report generators (Excel & PDF)', () => {
 
     const xlsx = await generateChecklistsExcel(sample);
     const pdf = await generateChecklistsPdf(sample);
+    const periodXlsx = await generateChecklistsPeriodExcel(sample);
+    const periodPdf = await generateChecklistsPeriodPdf(sample);
     expect(xlsx.length).toBeGreaterThan(500);
     expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+    expect(periodXlsx.length).toBeGreaterThan(500);
+    expect(periodPdf.subarray(0, 4).toString()).toBe('%PDF');
   });
 
   it('generates valid Excel and PDF buffers for treatments and water trucks', async () => {
@@ -69,5 +77,18 @@ describe('report generators (Excel & PDF)', () => {
     expect((await generateTreatmentsPdf(treatments)).subarray(0, 4).toString()).toBe('%PDF');
     expect((await generateWaterTrucksExcel(trucks)).length).toBeGreaterThan(500);
     expect((await generateWaterTrucksPdf(trucks)).subarray(0, 4).toString()).toBe('%PDF');
+
+    const chlorine = [
+      {
+        id: '1',
+        recordedAt: new Date(),
+        operatorName: 'Maria ETA',
+        analysis: 'Cloro Residual Livre',
+        result: '1.60',
+        unit: 'mg/L',
+      },
+    ];
+    expect((await generateChlorineExcel(chlorine)).length).toBeGreaterThan(500);
+    expect((await generateChlorinePdf(chlorine)).subarray(0, 4).toString()).toBe('%PDF');
   });
 });

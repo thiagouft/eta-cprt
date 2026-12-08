@@ -12,6 +12,7 @@ import { ocrRoutes } from './routes/ocr.routes.js';
 import { checklistsRoutes } from './routes/checklists.routes.js';
 import { treatmentsRoutes } from './routes/treatments.routes.js';
 import { waterTrucksRoutes } from './routes/water-trucks.routes.js';
+import { chlorineRoutes } from './routes/chlorine.routes.js';
 import { reportsRoutes } from './routes/reports.routes.js';
 
 export function buildApp() {
@@ -45,6 +46,7 @@ export function buildApp() {
   app.register(checklistsRoutes, { prefix: '/api' });
   app.register(treatmentsRoutes, { prefix: '/api' });
   app.register(waterTrucksRoutes, { prefix: '/api' });
+  app.register(chlorineRoutes, { prefix: '/api' });
   app.register(reportsRoutes, { prefix: '/api' });
 
   app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {

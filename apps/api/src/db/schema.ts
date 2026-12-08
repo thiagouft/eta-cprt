@@ -178,6 +178,25 @@ export const waterTruckSupplies = pgTable(
   ],
 );
 
+export const chlorineReadings = pgTable(
+  'chlorine_readings',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    operatorId: uuid('operator_id')
+      .notNull()
+      .references(() => users.id),
+    recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
+    analysis: varchar('analysis', { length: 120 }).notNull().default('Cloro Residual Livre'),
+    result: numeric('result', { precision: 10, scale: 2 }).notNull(),
+    unit: varchar('unit', { length: 20 }).notNull().default('mg/L'),
+    photoId: uuid('photo_id')
+      .notNull()
+      .references(() => mediaFiles.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('chlorine_readings_recorded_at_idx').on(t.recordedAt)],
+);
+
 export const auditLogs = pgTable(
   'audit_logs',
   {

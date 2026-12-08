@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
+  chlorineReadings,
   dailyChecklistItems,
   dailyChecklists,
   employees,
@@ -14,6 +15,10 @@ import { requirePermission } from '../plugins/auth.js';
 import {
   generateChecklistsExcel,
   generateChecklistsPdf,
+  generateChecklistsPeriodExcel,
+  generateChecklistsPeriodPdf,
+  generateChlorineExcel,
+  generateChlorinePdf,
   generateTreatmentsExcel,
   generateTreatmentsPdf,
   generateWaterTrucksExcel,
@@ -115,6 +120,8 @@ async function fetchTreatmentReportRows(opts: {
       finalReading: waterTreatments.finalReading,
       consumption: waterTreatments.consumption,
       observation: waterTreatments.observation,
+      initialPhotoId: waterTreatments.initialPhotoId,
+      finalPhotoId: waterTreatments.finalPhotoId,
     })
     .from(waterTreatments)
     .innerJoin(users, eq(waterTreatments.operatorId, users.id))
@@ -144,6 +151,7 @@ async function fetchWaterTruckReportRows(opts: {
       tankVolume: waterTruckSupplies.tankVolume,
       driverName: employees.name,
       driverChapa: employees.chapa,
+      truckPhotoId: waterTruckSupplies.truckPhotoId,
       driverSignatureId: waterTruckSupplies.driverSignatureId,
       observation: waterTruckSupplies.observation,
     })
@@ -162,8 +170,10 @@ export async function reportsRoutes(app: FastifyInstance) {
       const format = request.query.format === 'pdf' ? 'pdf' : 'xlsx';
       const rows = await fetchChecklistReportRows(request.query);
       const buffer =
-        format === 'pdf' ? await generateChecklistsPdf(rows) : await generateChecklistsExcel(rows);
-      return sendReportBuffer(reply, format, 'relatorio-checklist-eta', buffer);
+        format === 'pdf'
+          ? await generateChecklistsPeriodPdf(rows)
+          : await generateChecklistsPeriodExcel(rows);
+      return sendReportBuffer(reply, format, 'historico-checklist-eta', buffer);
     },
   );
 
@@ -189,9 +199,13 @@ export async function reportsRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const format = request.query.format === 'pdf' ? 'pdf' : 'xlsx';
       const rows = await fetchTreatmentReportRows(request.query);
-      const buffer =
-        format === 'pdf' ? await generateTreatmentsPdf(rows) : await generateTreatmentsExcel(rows);
-      return sendReportBuffer(reply, format, 'relatorio-tratamento-eta', buffer);
+      if (format === 'pdf') {
+        const buffer = await generateTreatmentsPdf(rows, { includePhotos: false });
+        return sendReportBuffer(reply, 'pdf', 'historico-tratamento-eta', buffer);
+      }
+
+      const buffer = await generateTreatmentsExcel(rows);
+      return sendReportBuffer(reply, 'xlsx', 'historico-tratamento-eta', buffer);
     },
   );
 
@@ -205,9 +219,26 @@ export async function reportsRoutes(app: FastifyInstance) {
         return reply.code(404).send({ message: 'Tratamento não encontrado' });
       }
       const dateStr = rows[0].startedAt.toISOString().slice(0, 10);
-      const buffer =
-        format === 'pdf' ? await generateTreatmentsPdf(rows) : await generateTreatmentsExcel(rows);
-      return sendReportBuffer(reply, format, `tratamento-eta-${dateStr}`, buffer);
+      if (format === 'pdf') {
+        const r = rows[0];
+        const photoIds = [r.initialPhotoId, r.finalPhotoId].filter((id): id is string => Boolean(id));
+        const files =
+          photoIds.length > 0
+            ? await db.select().from(mediaFiles).where(inArray(mediaFiles.id, photoIds))
+            : [];
+        const fileMap = new Map(files.map((f) => [f.id, f.data]));
+        const buffer = await generateTreatmentsPdf([
+          {
+            ...r,
+            initialPhotoBuffer: fileMap.get(r.initialPhotoId) ?? null,
+            finalPhotoBuffer: r.finalPhotoId ? (fileMap.get(r.finalPhotoId) ?? null) : null,
+          },
+        ]);
+        return sendReportBuffer(reply, 'pdf', `tratamento-eta-${dateStr}`, buffer);
+      }
+
+      const buffer = await generateTreatmentsExcel(rows);
+      return sendReportBuffer(reply, 'xlsx', `tratamento-eta-${dateStr}`, buffer);
     },
   );
 
@@ -219,14 +250,18 @@ export async function reportsRoutes(app: FastifyInstance) {
       const rows = await fetchWaterTruckReportRows(request.query);
 
       if (format === 'pdf') {
-        const sigIds = rows.map((r) => r.driverSignatureId);
-        const sigs =
-          sigIds.length > 0
-            ? await db.select().from(mediaFiles).where(inArray(mediaFiles.id, sigIds))
+        const mediaIds = rows.flatMap((r) => [r.driverSignatureId, r.truckPhotoId]);
+        const files =
+          mediaIds.length > 0
+            ? await db.select().from(mediaFiles).where(inArray(mediaFiles.id, mediaIds))
             : [];
-        const sigMap = new Map(sigs.map((s) => [s.id, s.data]));
+        const fileMap = new Map(files.map((f) => [f.id, f.data]));
         const buffer = await generateWaterTrucksPdf(
-          rows.map((r) => ({ ...r, signatureBuffer: sigMap.get(r.driverSignatureId) ?? null })),
+          rows.map((r) => ({
+            ...r,
+            truckPhotoBuffer: fileMap.get(r.truckPhotoId) ?? null,
+            signatureBuffer: fileMap.get(r.driverSignatureId) ?? null,
+          })),
         );
         return sendReportBuffer(reply, 'pdf', 'relatorio-abastecimento-pipa', buffer);
       }
@@ -251,19 +286,102 @@ export async function reportsRoutes(app: FastifyInstance) {
       const filenameBase = `abastecimento-pipa-${row.plate}-${dateStr}`;
 
       if (format === 'pdf') {
-        const sigs = await db
+        const files = await db
           .select()
           .from(mediaFiles)
-          .where(eq(mediaFiles.id, row.driverSignatureId))
-          .limit(1);
+          .where(inArray(mediaFiles.id, [row.driverSignatureId, row.truckPhotoId]));
+        const fileMap = new Map(files.map((f) => [f.id, f.data]));
         const buffer = await generateWaterTrucksPdf([
-          { ...row, signatureBuffer: sigs[0]?.data ?? null },
+          {
+            ...row,
+            truckPhotoBuffer: fileMap.get(row.truckPhotoId) ?? null,
+            signatureBuffer: fileMap.get(row.driverSignatureId) ?? null,
+          },
         ]);
         return sendReportBuffer(reply, 'pdf', filenameBase, buffer);
       }
 
       const buffer = await generateWaterTrucksExcel(rows);
       return sendReportBuffer(reply, 'xlsx', filenameBase, buffer);
+    },
+  );
+
+  app.get<{ Querystring: ReportQuery }>(
+    '/reports/chlorine',
+    { preHandler: [requirePermission('exportReports')] },
+    async (request, reply) => {
+      const format = request.query.format === 'pdf' ? 'pdf' : 'xlsx';
+      const conditions = [];
+      if (request.query.startDate) {
+        conditions.push(gte(chlorineReadings.recordedAt, parseStartOfDay(request.query.startDate)));
+      }
+      if (request.query.endDate) {
+        conditions.push(lte(chlorineReadings.recordedAt, parseEndOfDay(request.query.endDate)));
+      }
+      const rows = await db
+        .select({
+          id: chlorineReadings.id,
+          recordedAt: chlorineReadings.recordedAt,
+          operatorName: users.name,
+          analysis: chlorineReadings.analysis,
+          result: chlorineReadings.result,
+          unit: chlorineReadings.unit,
+          photoId: chlorineReadings.photoId,
+        })
+        .from(chlorineReadings)
+        .innerJoin(users, eq(chlorineReadings.operatorId, users.id))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(chlorineReadings.recordedAt));
+
+      if (format === 'pdf') {
+        const buffer = await generateChlorinePdf(rows, { includePhotos: false });
+        return sendReportBuffer(reply, 'pdf', 'historico-cloro-residual', buffer);
+      }
+
+      const buffer = await generateChlorineExcel(rows);
+      return sendReportBuffer(reply, 'xlsx', 'historico-cloro-residual', buffer);
+    },
+  );
+
+  app.get<{ Params: { id: string }; Querystring: ReportQuery }>(
+    '/reports/chlorine/:id',
+    { preHandler: [requirePermission('exportReports')] },
+    async (request, reply) => {
+      const format = request.query.format === 'pdf' ? 'pdf' : 'xlsx';
+      const rows = await db
+        .select({
+          id: chlorineReadings.id,
+          recordedAt: chlorineReadings.recordedAt,
+          operatorName: users.name,
+          analysis: chlorineReadings.analysis,
+          result: chlorineReadings.result,
+          unit: chlorineReadings.unit,
+          photoId: chlorineReadings.photoId,
+        })
+        .from(chlorineReadings)
+        .innerJoin(users, eq(chlorineReadings.operatorId, users.id))
+        .where(eq(chlorineReadings.id, request.params.id));
+
+      if (rows.length === 0) {
+        return reply.code(404).send({ message: 'Leitura de cloro não encontrada' });
+      }
+      const dateStr = rows[0].recordedAt.toISOString().slice(0, 10);
+
+      if (format === 'pdf') {
+        const r = rows[0];
+        const files = await db
+          .select()
+          .from(mediaFiles)
+          .where(eq(mediaFiles.id, r.photoId))
+          .limit(1);
+        const buffer = await generateChlorinePdf([
+          { ...r, photoBuffer: files[0]?.data ?? null },
+        ]);
+        return sendReportBuffer(reply, 'pdf', `cloro-residual-${dateStr}`, buffer);
+      }
+
+      const buffer = await generateChlorineExcel(rows);
+      return sendReportBuffer(reply, 'xlsx', `cloro-residual-${dateStr}`, buffer);
     },
   );
 }
