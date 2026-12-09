@@ -11,7 +11,7 @@ import { Modal } from '../components/ui/Modal';
 import { Alert } from '../components/ui/Alert';
 import { AuthImage } from '../components/media/AuthImage';
 
-type TabKey = 'checklists' | 'treatments' | 'water-trucks' | 'chlorine';
+type TabKey = 'checklists' | 'treatments' | 'water-trucks' | 'chlorine' | 'well-control';
 
 interface ChecklistSummary {
   id: string;
@@ -70,6 +70,22 @@ interface ChlorineRow {
   operatorName: string;
 }
 
+interface WellControlSummaryDto {
+  rows: Array<{
+    consumer: 'ETA - Prefeitura CPRT' | 'Central de Concreto';
+    startedAt: string;
+    finishedAt: string | null;
+    initialReading: number;
+    finalReading: number | null;
+    consumption: number | null;
+    operatorName: string;
+    status: 'CONCLUIDO' | 'EM_ANDAMENTO';
+  }>;
+  totalPrefeitura: number;
+  totalCentralConcreto: number;
+  totalGeral: number;
+}
+
 export function HistoryReportsPage() {
   const { user } = useAuth();
   const [tab, setTab] = useState<TabKey>('checklists');
@@ -81,6 +97,7 @@ export function HistoryReportsPage() {
   const [treatments, setTreatments] = useState<TreatmentRow[]>([]);
   const [waterTrucks, setWaterTrucks] = useState<WaterTruckRow[]>([]);
   const [chlorineRows, setChlorineRows] = useState<ChlorineRow[]>([]);
+  const [wellControl, setWellControl] = useState<WellControlSummaryDto | null>(null);
 
   const [selectedChecklist, setSelectedChecklist] = useState<ChecklistDetail | null>(null);
   const [selectedTreatment, setSelectedTreatment] = useState<TreatmentRow | null>(null);
@@ -113,8 +130,10 @@ export function HistoryReportsPage() {
         setTreatments(await apiRequest<TreatmentRow[]>(`/treatments${suffix}`));
       } else if (tab === 'water-trucks') {
         setWaterTrucks(await apiRequest<WaterTruckRow[]>(`/water-trucks${suffix}`));
-      } else {
+      } else if (tab === 'chlorine') {
         setChlorineRows(await apiRequest<ChlorineRow[]>(`/chlorine${suffix}`));
+      } else {
+        setWellControl(await apiRequest<WellControlSummaryDto>(`/well-control${suffix}`));
       }
     } finally {
       setLoading(false);
@@ -132,6 +151,7 @@ export function HistoryReportsPage() {
       checklists: `historico-checklist-eta.${format}`,
       treatments: `historico-tratamento-eta.${format}`,
       chlorine: `historico-cloro-residual.${format}`,
+      'well-control': `relatorio-controle-poco.${format}`,
     };
     if (tab === 'water-trucks') return;
     await apiDownload(`/reports/${tab}?format=${format}${sep}`, filenameMap[tab]);
@@ -150,6 +170,7 @@ export function HistoryReportsPage() {
       treatments: 'tratamento-eta',
       'water-trucks': `abastecimento-pipa${extra ? `-${extra}` : ''}`,
       chlorine: 'cloro-residual',
+      'well-control': 'controle-poco',
     };
     await apiDownload(
       `/reports/${rowTab}/${id}?format=${format}`,
@@ -253,6 +274,7 @@ export function HistoryReportsPage() {
             ['treatments', 'Tratamento de Água'],
             ['water-trucks', 'Abastecimento de Pipa'],
             ['chlorine', 'Cloro Residual Livre'],
+            ['well-control', 'Controle do Poço'],
           ] as Array<[TabKey, string]>
         ).map(([key, label]) => (
           <Button
@@ -495,7 +517,7 @@ export function HistoryReportsPage() {
               </tbody>
             </table>
           </div>
-        ) : (
+        ) : tab === 'chlorine' ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-xs uppercase text-slate-500">
@@ -551,6 +573,86 @@ export function HistoryReportsPage() {
                 )}
               </tbody>
             </table>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {wellControl && (
+              <div className="grid gap-3 p-4 sm:grid-cols-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50">
+                <div className="rounded-xl border border-sky-200 dark:border-sky-900/60 bg-sky-50/70 dark:bg-sky-950/30 p-3">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">ETA - Prefeitura CPRT</p>
+                  <p className="text-lg font-bold text-sky-700 dark:text-sky-300">
+                    {wellControl.totalPrefeitura} m³
+                  </p>
+                </div>
+                <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 p-3">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Central de Concreto</p>
+                  <p className="text-lg font-bold text-amber-700 dark:text-amber-300">
+                    {wellControl.totalCentralConcreto} m³
+                  </p>
+                </div>
+                <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-3">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Total Geral do Poço</p>
+                  <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300">
+                    {wellControl.totalGeral} m³
+                  </p>
+                </div>
+              </div>
+            )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Consumidor</th>
+                    <th className="px-4 py-3">Início</th>
+                    <th className="px-4 py-3">Término</th>
+                    <th className="px-4 py-3">Inicial (m³)</th>
+                    <th className="px-4 py-3">Final (m³)</th>
+                    <th className="px-4 py-3">Consumo (m³)</th>
+                    <th className="px-4 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {!wellControl || wellControl.rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
+                        Nenhum ciclo encontrado para o período.
+                      </td>
+                    </tr>
+                  ) : (
+                    wellControl.rows.map((row, idx) => (
+                      <tr
+                        key={`${row.consumer}-${row.startedAt}-${idx}`}
+                        className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30"
+                      >
+                        <td className="px-4 py-3">
+                          <Badge tone={row.consumer === 'ETA - Prefeitura CPRT' ? 'info' : 'warning'}>
+                            {row.consumer}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {formatDateTimePtBr(row.startedAt)}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {row.finishedAt ? formatDateTimePtBr(row.finishedAt) : 'Em uso'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">{row.initialReading} m³</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {row.finalReading !== null ? `${row.finalReading} m³` : '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap font-semibold text-teal-700 dark:text-teal-300">
+                          {row.consumption !== null ? `${row.consumption} m³` : '-'}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone={row.status === 'CONCLUIDO' ? 'success' : 'warning'}>
+                            {row.status === 'CONCLUIDO' ? 'Concluído' : 'Em andamento'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </Card>

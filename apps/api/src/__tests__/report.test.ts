@@ -10,7 +10,10 @@ import {
   generateTreatmentsPdf,
   generateWaterTrucksExcel,
   generateWaterTrucksPdf,
+  generateWellControlExcel,
+  generateWellControlPdf,
 } from '../services/report.service.js';
+import { buildWellControlCycles } from '../services/well-control.service.js';
 
 describe('report generators (Excel & PDF)', () => {
   it('generates valid Excel and PDF buffers for checklists', async () => {
@@ -90,5 +93,20 @@ describe('report generators (Excel & PDF)', () => {
     ];
     expect((await generateChlorineExcel(chlorine)).length).toBeGreaterThan(500);
     expect((await generateChlorinePdf(chlorine)).subarray(0, 4).toString()).toBe('%PDF');
+
+    const wellSummary = buildWellControlCycles([
+      {
+        id: '1',
+        operatorName: 'João',
+        status: 'CONCLUIDO',
+        startedAt: new Date(),
+        finishedAt: new Date(),
+        initialReading: '3989',
+        finalReading: '4009',
+        consumption: '20',
+      },
+    ]);
+    expect((await generateWellControlExcel(wellSummary)).length).toBeGreaterThan(500);
+    expect((await generateWellControlPdf(wellSummary)).subarray(0, 4).toString()).toBe('%PDF');
   });
 });

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { authenticate } from '../plugins/auth.js';
-import { saveMediaFile } from '../services/media.service.js';
+import { getMediaFileById, saveMediaFile } from '../services/media.service.js';
 import { extractHydrometerReading, extractTruckPlate } from '../services/ocr.service.js';
 
 export async function ocrRoutes(app: FastifyInstance) {
@@ -22,6 +22,19 @@ export async function ocrRoutes(app: FastifyInstance) {
     return reply.send({ media, ocr });
   });
 
+  app.post<{ Params: { mediaId: string } }>(
+    '/ocr/hydrometer/:mediaId',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const file = await getMediaFileById(db, request.params.mediaId);
+      if (!file) {
+        return reply.code(404).send({ message: 'Foto não encontrada' });
+      }
+      const ocr = await extractHydrometerReading(file.data, file.mimeType);
+      return reply.send({ ocr });
+    },
+  );
+
   app.post('/ocr/plate', { preHandler: [authenticate] }, async (request, reply) => {
     const file = await request.file();
     if (!file) {
@@ -37,4 +50,17 @@ export async function ocrRoutes(app: FastifyInstance) {
 
     return reply.send({ media, ocr });
   });
+
+  app.post<{ Params: { mediaId: string } }>(
+    '/ocr/plate/:mediaId',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const file = await getMediaFileById(db, request.params.mediaId);
+      if (!file) {
+        return reply.code(404).send({ message: 'Foto não encontrada' });
+      }
+      const ocr = await extractTruckPlate(file.data, file.mimeType);
+      return reply.send({ ocr });
+    },
+  );
 }

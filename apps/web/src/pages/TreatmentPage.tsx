@@ -210,8 +210,21 @@ export function TreatmentPage() {
                   value={initialReading}
                   confirmed={initialConfirmed}
                   photoId={initialPhotoId}
-                  onChangeValue={setInitialReading}
-                  onChangeConfirmed={setInitialConfirmed}
+                  onChangeValue={(val) => {
+                    setInitialReading(val);
+                  }}
+                  onChangeConfirmed={(confirmed) => {
+                    setInitialConfirmed(confirmed);
+                    setPopSteps((prev) => {
+                      const next = { ...prev };
+                      if (confirmed && initialPhotoId && initialReading.trim()) {
+                        next['05'] = next['05'] ?? new Date().toISOString();
+                      } else {
+                        delete next['05'];
+                      }
+                      return next;
+                    });
+                  }}
                   onUploaded={({ mediaId, ocrValue }) => {
                     setInitialPhotoId(mediaId);
                     setInitialReadingOcr(ocrValue);
@@ -271,19 +284,55 @@ export function TreatmentPage() {
             canCompleteStep={canCompleteStep}
             renderStepContent={(step, unlocked) =>
               step.actionType === 'HYDROMETER_FINAL' && unlocked ? (
-                <PhotoOcrCapture
-                  mode="hydrometer"
-                  label="Foto do Hidrômetro — Medição Final"
-                  value={finalReading}
-                  confirmed={finalConfirmed}
-                  photoId={finalPhotoId}
-                  onChangeValue={setFinalReading}
-                  onChangeConfirmed={setFinalConfirmed}
-                  onUploaded={({ mediaId, ocrValue }) => {
-                    setFinalPhotoId(mediaId);
-                    setFinalReadingOcr(ocrValue);
-                  }}
-                />
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 px-3.5 py-2.5 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      Medição Inicial registrada:{' '}
+                      <strong className="text-sky-800 dark:text-sky-200">
+                        {Math.trunc(Number(activeTreatment.initialReading))} m³
+                      </strong>
+                    </span>
+                    {finalReading.trim() !== '' && (
+                      <span>
+                        {Number(finalReading) >= Number(activeTreatment.initialReading) ? (
+                          <strong className="text-emerald-700 dark:text-emerald-300">
+                            Consumo: {estimatedConsumption} m³
+                          </strong>
+                        ) : (
+                          <strong className="text-rose-600 dark:text-rose-400">
+                            Atenção: valor menor que a medição inicial!
+                          </strong>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                  <PhotoOcrCapture
+                    mode="hydrometer"
+                    label="Foto do Hidrômetro — Medição Final"
+                    value={finalReading}
+                    confirmed={finalConfirmed}
+                    photoId={finalPhotoId}
+                    onChangeValue={(val) => {
+                      setFinalReading(val);
+                    }}
+                    onChangeConfirmed={(confirmed) => {
+                      setFinalConfirmed(confirmed);
+                      setPopSteps((prev) => {
+                        const next = { ...prev };
+                        if (confirmed && finalPhotoId && finalReading.trim()) {
+                          next['11'] = next['11'] ?? new Date().toISOString();
+                        } else {
+                          delete next['11'];
+                        }
+                        return next;
+                      });
+                    }}
+                    onUploaded={({ mediaId, ocrValue }) => {
+                      setFinalPhotoId(mediaId);
+                      setFinalReadingOcr(ocrValue);
+                    }}
+                  />
+                </div>
               ) : null
             }
           />

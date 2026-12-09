@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { CHECKLIST_QUESTIONS } from '@controle-eta/shared';
+import type { WellControlSummary } from './well-control.service.js';
 
 const NAVY = '1B365D';
 const HEADER_BG = 'DCE6F1';
@@ -1093,4 +1094,144 @@ export function generateChecklistsPeriodPdf(rows: ChecklistReportRow[]): Promise
       }
     }
   }, 'landscape');
+}
+
+export async function generateWellControlExcel(summary: WellControlSummary): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const cols = [
+    { header: 'CONSUMIDOR / ORIGEM', key: 'consumer', width: 24 },
+    { header: 'INÍCIO', key: 'startedAt', width: 20 },
+    { header: 'TÉRMINO', key: 'finishedAt', width: 20 },
+    { header: 'MEDIÇÃO INICIAL (m³)', key: 'initialReading', width: 22 },
+    { header: 'MEDIÇÃO FINAL (m³)', key: 'finalReading', width: 22 },
+    { header: 'CONSUMO (m³)', key: 'consumption', width: 16 },
+    { header: 'STATUS', key: 'status', width: 16 },
+    { header: 'OPERADOR', key: 'operatorName', width: 24 },
+  ];
+
+  const ws = setupStyledSheet(
+    wb,
+    'Controle do Poço',
+    'CONTROLE DO POÇO — CICLO DE USO (ETA - PREFEITURA CPRT / CENTRAL DE CONCRETO)',
+    cols,
+  );
+
+  summary.rows.forEach((row, idx) => {
+    const dataRow = ws.addRow([
+      row.consumer,
+      formatDateTimePtBr(row.startedAt),
+      row.finishedAt ? formatDateTimePtBr(row.finishedAt) : 'Em uso',
+      row.initialReading,
+      row.finalReading ?? '-',
+      row.consumption ?? '-',
+      row.status === 'CONCLUIDO' ? 'Concluído' : 'Em andamento',
+      row.operatorName,
+    ]);
+    const isCentral = row.consumer === 'Central de Concreto';
+    styleDataRow(dataRow, idx % 2 === 1, [2, 3, 4, 5, 6, 7], isCentral);
+  });
+
+  const addTotalRow = (label: string, val: number) => {
+    const r = ws.addRow([label, '', '', '', '', val, '', '']);
+    r.height = 24;
+    r.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
+      cell.font = { bold: true, size: 10, color: { argb: NAVY }, name: 'Calibri' };
+      cell.alignment = { vertical: 'middle', horizontal: colNumber === 6 ? 'center' : 'left' };
+      cell.border = THIN_BORDER;
+    });
+  };
+
+  addTotalRow('TOTAL ETA - PREFEITURA CPRT (m³)', summary.totalPrefeitura);
+  addTotalRow('TOTAL CENTRAL DE CONCRETO (m³)', summary.totalCentralConcreto);
+  addTotalRow('TOTAL GERAL DO POÇO (m³)', summary.totalGeral);
+
+  autoFitSheet(ws);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export function generateWellControlPdf(summary: WellControlSummary): Promise<Buffer> {
+  return buildPdfBuffer((doc) => {
+    const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+    drawPdfHeader(
+      doc,
+      'CONTROLE DO POÇO — CICLO DE USO',
+      'ETA - Prefeitura CPRT / Central de Concreto • Consórcio Ponte Rio Tocantins',
+    );
+
+    if (summary.rows.length === 0) {
+      doc.fontSize(11).text('Nenhum ciclo encontrado para o período selecionado.');
+      return;
+    }
+
+    drawPdfTableRow(
+      doc,
+      [
+        { text: 'CONSUMIDOR', width: 105 },
+        { text: 'INÍCIO', width: 85, align: 'center' },
+        { text: 'TÉRMINO', width: 85, align: 'center' },
+        { text: 'INICIAL', width: 58, align: 'center' },
+        { text: 'FINAL', width: 58, align: 'center' },
+        { text: 'CONSUMO', width: 62, align: 'center' },
+        { text: 'STATUS', width: contentWidth - 453, align: 'center' },
+      ],
+      { isHeader: true },
+    );
+
+    summary.rows.forEach((row, i) => {
+      drawPdfTableRow(
+        doc,
+        [
+          { text: row.consumer, width: 105 },
+          { text: formatDateTimePtBr(row.startedAt), width: 85, align: 'center' },
+          {
+            text: row.finishedAt ? formatDateTimePtBr(row.finishedAt) : 'Em uso',
+            width: 85,
+            align: 'center',
+          },
+          { text: `${row.initialReading} m³`, width: 58, align: 'center' },
+          {
+            text: row.finalReading !== null ? `${row.finalReading} m³` : '-',
+            width: 58,
+            align: 'center',
+          },
+          {
+            text: row.consumption !== null ? `${row.consumption} m³` : '-',
+            width: 62,
+            align: 'center',
+          },
+          {
+            text: row.status === 'CONCLUIDO' ? 'Concluído' : 'Em andamento',
+            width: contentWidth - 453,
+            align: 'center',
+          },
+        ],
+        { isZebra: i % 2 === 1, isWarning: row.consumer === 'Central de Concreto' },
+      );
+    });
+
+    doc.moveDown(0.8);
+    const boxY = doc.y;
+    doc
+      .rect(doc.page.margins.left, boxY, contentWidth, 48)
+      .fillAndStroke(`#${HEADER_BG}`, `#${BORDER_COLOR}`);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9.5)
+      .fillColor(`#${NAVY}`)
+      .text(
+        `Total ETA - Prefeitura CPRT: ${summary.totalPrefeitura} m³   |   Total Central de Concreto: ${summary.totalCentralConcreto} m³`,
+        doc.page.margins.left + 12,
+        boxY + 10,
+        { width: contentWidth - 24, align: 'right' },
+      );
+    doc
+      .fontSize(10.5)
+      .text(
+        `Total Geral do Poço no Período: ${summary.totalGeral} m³`,
+        doc.page.margins.left + 12,
+        boxY + 26,
+        { width: contentWidth - 24, align: 'right' },
+      );
+  });
 }

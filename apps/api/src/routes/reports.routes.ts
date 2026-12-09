@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   chlorineReadings,
@@ -23,7 +23,10 @@ import {
   generateTreatmentsPdf,
   generateWaterTrucksExcel,
   generateWaterTrucksPdf,
+  generateWellControlExcel,
+  generateWellControlPdf,
 } from '../services/report.service.js';
+import { buildWellControlCycles } from '../services/well-control.service.js';
 import { parseEndOfDay, parseStartOfDay } from '../utils/date-range.js';
 
 interface ReportQuery {
@@ -382,6 +385,65 @@ export async function reportsRoutes(app: FastifyInstance) {
 
       const buffer = await generateChlorineExcel(rows);
       return sendReportBuffer(reply, 'xlsx', `cloro-residual-${dateStr}`, buffer);
+    },
+  );
+
+  app.get<{ Querystring: { startDate?: string; endDate?: string } }>(
+    '/well-control',
+    { preHandler: [requirePermission('viewHistory')] },
+    async (request) => {
+      const allTreatments = await db
+        .select({
+          id: waterTreatments.id,
+          operatorName: users.name,
+          status: waterTreatments.status,
+          startedAt: waterTreatments.startedAt,
+          finishedAt: waterTreatments.finishedAt,
+          initialReading: waterTreatments.initialReading,
+          finalReading: waterTreatments.finalReading,
+          consumption: waterTreatments.consumption,
+        })
+        .from(waterTreatments)
+        .innerJoin(users, eq(waterTreatments.operatorId, users.id))
+        .orderBy(asc(waterTreatments.startedAt));
+
+      return buildWellControlCycles(allTreatments, {
+        startDate: request.query.startDate ? parseStartOfDay(request.query.startDate) : undefined,
+        endDate: request.query.endDate ? parseEndOfDay(request.query.endDate) : undefined,
+      });
+    },
+  );
+
+  app.get<{ Querystring: ReportQuery }>(
+    '/reports/well-control',
+    { preHandler: [requirePermission('exportReports')] },
+    async (request, reply) => {
+      const format = request.query.format === 'pdf' ? 'pdf' : 'xlsx';
+      const allTreatments = await db
+        .select({
+          id: waterTreatments.id,
+          operatorName: users.name,
+          status: waterTreatments.status,
+          startedAt: waterTreatments.startedAt,
+          finishedAt: waterTreatments.finishedAt,
+          initialReading: waterTreatments.initialReading,
+          finalReading: waterTreatments.finalReading,
+          consumption: waterTreatments.consumption,
+        })
+        .from(waterTreatments)
+        .innerJoin(users, eq(waterTreatments.operatorId, users.id))
+        .orderBy(asc(waterTreatments.startedAt));
+
+      const summary = buildWellControlCycles(allTreatments, {
+        startDate: request.query.startDate ? parseStartOfDay(request.query.startDate) : undefined,
+        endDate: request.query.endDate ? parseEndOfDay(request.query.endDate) : undefined,
+      });
+
+      const buffer =
+        format === 'pdf'
+          ? await generateWellControlPdf(summary)
+          : await generateWellControlExcel(summary);
+      return sendReportBuffer(reply, format, 'relatorio-controle-poco', buffer);
     },
   );
 }
