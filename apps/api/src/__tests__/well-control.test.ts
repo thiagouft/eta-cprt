@@ -60,4 +60,35 @@ describe('buildWellControlCycles', () => {
     expect(summary.totalCentralConcreto).toBe(41);
     expect(summary.totalGeral).toBe(96);
   });
+
+  it('skips Central de Concreto row when there is zero consumption between treatments', () => {
+    const t1 = {
+      id: '1',
+      operatorName: 'João',
+      status: 'CONCLUIDO',
+      startedAt: new Date('2026-12-07T08:00:00Z'),
+      finishedAt: new Date('2026-12-07T09:00:00Z'),
+      initialReading: '3989',
+      finalReading: '4009',
+      consumption: '20',
+    };
+    const t2 = {
+      id: '2',
+      operatorName: 'Maria',
+      status: 'CONCLUIDO',
+      startedAt: new Date('2026-12-07T14:00:00Z'),
+      finishedAt: new Date('2026-12-07T15:00:00Z'),
+      initialReading: '4009',
+      finalReading: '4029',
+      consumption: '20',
+    };
+
+    const summary = buildWellControlCycles([t1, t2]);
+    const centralCompleted = summary.rows.filter(
+      (r) => r.consumer === 'Central de Concreto' && r.status === 'CONCLUIDO',
+    );
+    expect(centralCompleted).toHaveLength(0);
+    expect(summary.totalPrefeitura).toBe(40);
+    expect(summary.totalCentralConcreto).toBe(0);
+  });
 });

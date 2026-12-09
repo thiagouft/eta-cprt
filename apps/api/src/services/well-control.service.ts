@@ -69,16 +69,19 @@ export function buildWellControlCycles(
     if (current.status === 'CONCLUIDO' && current.finishedAt && finalInt !== null) {
       if (next) {
         const nextInitialInt = Math.trunc(Number(next.initialReading));
-        allCycles.push({
-          consumer: 'Central de Concreto',
-          startedAt: current.finishedAt,
-          finishedAt: next.startedAt,
-          initialReading: finalInt,
-          finalReading: nextInitialInt,
-          consumption: Math.max(0, nextInitialInt - finalInt),
-          operatorName: '-',
-          status: 'CONCLUIDO',
-        });
+        const centralConsumption = nextInitialInt - finalInt;
+        if (centralConsumption > 0) {
+          allCycles.push({
+            consumer: 'Central de Concreto',
+            startedAt: current.finishedAt,
+            finishedAt: next.startedAt,
+            initialReading: finalInt,
+            finalReading: nextInitialInt,
+            consumption: centralConsumption,
+            operatorName: '-',
+            status: 'CONCLUIDO',
+          });
+        }
       } else {
         allCycles.push({
           consumer: 'Central de Concreto',
