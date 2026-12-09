@@ -1,5 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { apiRequest, getAuthToken, setAuthToken, type AuthUserDto } from '../services/api';
+import {
+  apiRequest,
+  getAuthToken,
+  setAuthToken,
+  setUnauthorizedHandler,
+  type AuthUserDto,
+} from '../services/api';
 
 interface AuthContextValue {
   user: AuthUserDto | null;
@@ -44,6 +50,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthToken(null);
     setUser(null);
   }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(logout);
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
 
   const markPasswordChanged = useCallback(() => {
     setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));

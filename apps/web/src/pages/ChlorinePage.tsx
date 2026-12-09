@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Camera, CheckCircle2, Upload } from 'lucide-react';
+import { Camera, CheckCircle2, Image as ImageIcon } from 'lucide-react';
 import {
   CHLORINE_ANALYSIS_NAME,
   CHLORINE_UNIT,
@@ -19,7 +19,8 @@ import { SuccessModal } from '../components/ui/SuccessModal';
 export function ChlorinePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -113,24 +114,47 @@ export function ChlorinePage() {
             </h2>
           </div>
 
-          <div>
+          <div className="flex flex-wrap gap-2">
             <input
-              ref={inputRef}
+              ref={cameraInputRef}
               type="file"
               accept="image/*"
               capture="environment"
               className="hidden"
-              onChange={(e) => handleFileChange(e.target.files?.[0])}
+              onChange={(e) => {
+                handleFileChange(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+            <input
+              ref={galleryInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                handleFileChange(e.target.files?.[0]);
+                e.target.value = '';
+              }}
             />
             <Button
               type="button"
               variant="primary"
               size="sm"
               loading={uploading}
-              onClick={() => inputRef.current?.click()}
+              onClick={() => cameraInputRef.current?.click()}
             >
-              {photoId ? <Upload className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
-              {photoId ? 'Trocar foto' : 'Tirar / Enviar foto'}
+              <Camera className="h-4 w-4" />
+              Câmera
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              loading={uploading}
+              onClick={() => galleryInputRef.current?.click()}
+            >
+              <ImageIcon className="h-4 w-4" />
+              Galeria
             </Button>
           </div>
         </div>

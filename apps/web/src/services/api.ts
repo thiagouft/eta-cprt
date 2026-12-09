@@ -22,6 +22,19 @@ export function setAuthToken(token: string | null) {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  unauthorizedHandler = fn;
+}
+
+function handleUnauthorized(path: string, status: number) {
+  if (status === 401 && path !== '/auth/login') {
+    setAuthToken(null);
+    unauthorizedHandler?.();
+  }
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -43,6 +56,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   const res = await fetch(`/api${path}`, { ...options, headers });
 
   if (!res.ok) {
+    handleUnauthorized(path, res.status);
     let payload: { message?: string; errors?: unknown } = {};
     try {
       payload = (await res.json()) as { message?: string; errors?: unknown };
@@ -63,6 +77,7 @@ export async function apiDownload(path: string, filename: string): Promise<void>
 
   const res = await fetch(`/api${path}`, { headers });
   if (!res.ok) {
+    handleUnauthorized(path, res.status);
     throw new ApiError(res.status, 'Erro ao baixar relatório');
   }
 
@@ -82,7 +97,10 @@ export async function fetchMediaBlobUrl(mediaId: string): Promise<string> {
   const res = await fetch(`/api/media/${mediaId}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   });
-  if (!res.ok) throw new ApiError(res.status, 'Erro ao carregar imagem');
+  if (!res.ok) {
+    handleUnauthorized(`/media/${mediaId}`, res.status);
+    throw new ApiError(res.status, 'Erro ao carregar imagem');
+  }
   const blob = await res.blob();
   return URL.createObjectURL(blob);
 }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Camera, CheckCircle2, RotateCw, Upload } from 'lucide-react';
+import { Camera, CheckCircle2, Image as ImageIcon, RotateCw } from 'lucide-react';
 import { apiRequest } from '../../services/api';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
@@ -57,7 +57,8 @@ export function PhotoOcrCapture({
   onChangeConfirmed,
   onUploaded,
 }: PhotoOcrCaptureProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [rotation, setRotation] = useState<number>(0);
   const [loading, setLoading] = useState(false);
@@ -127,24 +128,47 @@ export function PhotoOcrCapture({
     <div className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{label}</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input
-            ref={inputRef}
+            ref={cameraInputRef}
             type="file"
             accept="image/*"
             capture="environment"
             className="hidden"
-            onChange={(e) => handleFileChange(e.target.files?.[0])}
+            onChange={(e) => {
+              handleFileChange(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={galleryInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              handleFileChange(e.target.files?.[0]);
+              e.target.value = '';
+            }}
           />
           <Button
             type="button"
             size="sm"
             variant="primary"
             loading={loading}
-            onClick={() => inputRef.current?.click()}
+            onClick={() => cameraInputRef.current?.click()}
           >
-            {photoId ? <Upload className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
-            {photoId ? 'Trocar foto' : 'Tirar / Enviar foto'}
+            <Camera className="h-4 w-4" />
+            Câmera
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            loading={loading}
+            onClick={() => galleryInputRef.current?.click()}
+          >
+            <ImageIcon className="h-4 w-4" />
+            Galeria
           </Button>
           {previewUrl && (
             <Button

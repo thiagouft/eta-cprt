@@ -35,7 +35,7 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const effectiveRole: UserRole = profile?.isMaster ? 'MASTER' : user.role;
-    const token = app.jwt.sign({ sub: user.id, role: effectiveRole }, { expiresIn: '12h' });
+    const token = app.jwt.sign({ sub: user.id, role: effectiveRole }, { expiresIn: '7d' });
 
     return reply.send({
       token,
